@@ -99,6 +99,16 @@ main{max-width:640px;margin:0 auto;padding:16px 14px 24px}
 .stat.accent .sub{color:rgba(255,255,255,.7)}
 .stat.warn .v{color:var(--red)}
 .stat .tag{position:absolute;top:14px;right:14px;font-size:16px;opacity:.5}
+.stat.tap{cursor:pointer;transition:transform .12s}
+.stat.tap:active{transform:scale(.97)}
+.stat .more{font-size:11px;color:var(--primary);font-weight:700;margin-top:6px}
+.dt-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:8px;font:inherit;color:inherit;cursor:pointer}
+.dt-row:active{background:var(--surface-2)}
+.dt-row .dt-b{flex:1;min-width:0}
+.dt-row .dt-n{font-size:14px;font-weight:700}
+.dt-row .dt-m{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5}
+.dt-row .dt-r{font-size:14px;font-weight:800;color:var(--red);white-space:nowrap}
+.dt-chip{display:inline-block;font-size:11px;font-weight:600;background:var(--surface-2);border-radius:6px;padding:1px 6px;margin:3px 4px 0 0;color:var(--ink)}
 
 /* Month switcher */
 .month-nav{display:flex;align-items:center;justify-content:center;gap:6px;
@@ -726,8 +736,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.3.0';
+const APP_VERSION='3.3.1';
 const CHANGELOG=[
+  {v:'3.3.1', d:'2026-10-29', items:['계약 「종료」로 저장할 때 종료일을 꼭 입력하도록 변경 (종료일이 없으면 매달 청구가 계속 쌓였음)','대시보드 「이번 달 미입금」·「누적 미수금」을 누르면 거래처별 세부 내용 표시 — 누르면 거래처 상세로 이동']},
   {v:'3.3.0', d:'2026-10-29', items:['월 광고비 0원 거래처(직영 펜션 등)는 청구 없음 — 미입금·미수금·입금 탭에서 제외, 거래처 목록에 「광고비 없음」 표시','계약 종료 때 「해지한 달 광고비」 선택 추가 — 전액 받음 / 안 받음 / 일부만 받음(공급가 입력, 부가세 자동 포함). 그 전 달 미수금은 그대로 유지']},
   {v:'3.2.9', d:'2026-10-16', items:['달력 칸을 초반 스타일로 변경 — 아주 연한 작업 색 바탕, 같은 계열 진한 글씨, 작업 이름만 굵게 (작업별 색은 유지)']},
   {v:'3.2.8', d:'2026-10-16', items:['달력 칸 글씨를 보통 굵기로 변경 (예약 앱 달력과 같은 굵기)']},
@@ -1239,11 +1250,11 @@ function viewDashboard(){
     </div>
     <div class="grid2" style="margin-top:11px">
       <div class="stat"><div class="k">이번 달 입금 완료</div><div class="v num" style="color:var(--green)">${won(paid)}<small>원</small></div><div class="sub">입금률 ${rate}%</div></div>
-      <div class="stat ${unpaid>0?'warn':''}"><div class="k">이번 달 미입금</div><div class="v num">${won(unpaid)}<small>원</small></div><div class="sub">부가세 포함 기준</div></div>
+      <div class="stat tap ${unpaid>0?'warn':''}" data-action="unpaiddetail"><div class="k">이번 달 미입금</div><div class="v num">${won(unpaid)}<small>원</small></div><div class="sub">부가세 포함 기준</div><div class="more">눌러서 자세히 ›</div></div>
     </div>
     <div class="grid2" style="margin-top:11px">
       <div class="stat"><span class="tag">🏷️</span><div class="k">총 거래처</div><div class="v num">${activeCount}<small>곳</small></div><div class="sub">전체 ${state.clients.length}곳 등록</div></div>
-      <div class="stat ${totalArrears>0?'warn':''}"><span class="tag">⚠️</span><div class="k">누적 미수금</div><div class="v num">${won(totalArrears)}<small>원</small></div><div class="sub">전 기간 밀린 금액</div></div>
+      <div class="stat tap ${totalArrears>0?'warn':''}" data-action="arrearsdetail"><span class="tag">⚠️</span><div class="k">누적 미수금</div><div class="v num">${won(totalArrears)}<small>원</small></div><div class="sub">전 기간 밀린 금액</div><div class="more">눌러서 자세히 ›</div></div>
     </div>
     ${(()=>{ const dg=settlementCheck(); const need=dg.monthAhead||dg.flagged.length>0;
       return `<button class="btn ${need?'diag-alert':'btn-ghost'}" data-action="settlecheck" style="margin-top:11px">
@@ -1645,6 +1656,61 @@ function emptyState(){
 }
 
 /* ---------- Modals ---------- */
+/* [3.3.1] 대시보드 「이번 달 미입금」 세부 — 정산 기준월에 청구가 있는 거래처별 청구·입금·잔액 */
+function unpaidDetailSheet(){
+  const m=state.month;
+  const {expected,paid,unpaid}=monthTotals(m);
+  const rows=state.clients.filter(c=>isBillable(c,m)).map(c=>{
+    const bill=billForMonth(c,m), p=paidForClientMonth(c.id,m);
+    return {c,bill,p,remain:Math.max(0,bill-p)};
+  });
+  const list=rows.filter(r=>r.remain>0).sort((a,b)=>b.remain-a.remain);
+  const sumRemain=list.reduce((a,r)=>a+r.remain,0);
+  const gap=sumRemain-unpaid;   // 다른 곳의 초과 입금 등으로 전체 합계가 상쇄된 금액
+  return `
+  <div class="modal-hd"><h2>${mLabel(m)} 미입금</h2><button class="x" data-action="close">✕</button></div>
+  <div class="modal-body">
+    <div class="diag-card" style="background:var(--surface-2);border:none;margin-bottom:14px">
+      <div class="diag-line"><span>청구 (부가세 포함)</span><b>${won(expected)}원</b></div>
+      <div class="diag-line"><span>입금</span><b>${won(paid)}원</b></div>
+      <div class="diag-line" style="border-top:1px dashed var(--line);margin-top:5px;padding-top:8px"><span style="font-weight:700;color:var(--ink)">미입금</span><b style="color:var(--red)">${won(unpaid)}원</b></div>
+    </div>
+    ${list.length===0
+      ? `<div style="text-align:center;color:var(--muted);padding:22px;font-size:13.5px">${mLabel(m)}분은 모두 입금됐어요</div>`
+      : `<div class="section-label" style="margin:0 0 8px">덜 들어온 곳 <span>${list.length}곳</span></div>`+
+        list.map(r=>`<button class="dt-row" data-action="client" data-id="${r.c.id}">
+          <div class="dt-b"><div class="dt-n">${esc(r.c.name)} ${r.p>0?'<span class="badge amber">부분</span>':'<span class="badge red">미납</span>'}</div>
+          <div class="dt-m">청구 ${won(r.bill)}원${r.p>0?` · 입금 ${won(r.p)}원`:''}</div></div>
+          <div class="dt-r">${won(r.remain)}원</div></button>`).join('')}
+    ${gap>0?`<div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:6px">위 목록 합계는 ${won(sumRemain)}원입니다. 다른 거래처가 ${mLabel(m)}분을 청구보다 ${won(gap)}원 더 낸 것이 전체 미입금에서 빠져 있어 금액이 다릅니다. (「🔍 정산 점검」에서 확인)</div>`:''}
+    <div style="font-size:12px;color:var(--muted);margin-top:10px">거래처를 누르면 월별 정산 현황을 볼 수 있어요.</div>
+  </div>`;
+}
+/* [3.3.1] 대시보드 「누적 미수금」 세부 — 거래처별 밀린 금액과 밀린 달 */
+function arrearsDetailSheet(){
+  const list=state.clients.map(c=>({c, ar:clientArrears(c), months:clientMonthBoard(c).filter(x=>x.remain>0)}))
+    .filter(x=>x.ar>0).sort((a,b)=>b.ar-a.ar);
+  const total=list.reduce((a,x)=>a+x.ar,0);
+  return `
+  <div class="modal-hd"><h2>누적 미수금</h2><button class="x" data-action="close">✕</button></div>
+  <div class="modal-body">
+    <div class="diag-card" style="background:var(--surface-2);border:none;margin-bottom:14px">
+      <div class="diag-line"><span>계약 시작 ~ ${mLabel(nowMonth())}</span><b style="color:var(--red)">${won(total)}원</b></div>
+      <div class="diag-line"><span>밀린 거래처</span><b>${list.length}곳</b></div>
+    </div>
+    ${list.length===0
+      ? `<div style="text-align:center;color:var(--muted);padding:22px;font-size:13.5px">밀린 광고비가 없어요</div>`
+      : list.map(x=>{
+        const sumM=x.months.reduce((a,mm)=>a+mm.remain,0);
+        return `<button class="dt-row" data-action="client" data-id="${x.c.id}">
+          <div class="dt-b"><div class="dt-n">${esc(x.c.name)} ${x.c.status==='ended'?'<span class="badge gray">종료</span>':''}</div>
+          <div class="dt-m">${x.months.map(mm=>`<span class="dt-chip">${mShort(mm.m)} ${won(mm.remain)}</span>`).join('')}</div>
+          ${sumM>x.ar?`<div class="dt-m">다른 달에 더 낸 ${won(sumM-x.ar)}원을 빼고 계산했어요</div>`:''}</div>
+          <div class="dt-r">${won(x.ar)}원</div></button>`;
+      }).join('')}
+    <div style="font-size:12px;color:var(--muted);margin-top:10px">거래처를 누르면 월별 정산 현황에서 바로 입금 처리할 수 있어요.</div>
+  </div>`;
+}
 function openModal(html){
   closeModal();
   const bg=document.createElement('div'); bg.className='modal-bg'; bg.id='modalBg';
@@ -2100,6 +2166,8 @@ document.addEventListener('click',e=>{
     case 'paycal': openPaymentCalendar(id, null); break;
     case 'paycalm': openPaymentCalendar(id, t.dataset.m||null); break;
     case 'settlecheck': openModal(settlementSheet()); break;
+    case 'unpaiddetail': openModal(unpaidDetailSheet()); break;
+    case 'arrearsdetail': openModal(arrearsDetailSheet()); break;
     case 'gotonow': state.month=nowMonth(); closeModal(); render(); break;
     case 'calprev': if(openCalId){ openPaymentCalendar(openCalId, addMonth(openCalMonth,-1)); } break;
     case 'calnext': if(openCalId){ openPaymentCalendar(openCalId, addMonth(openCalMonth,1)); } break;
@@ -2185,6 +2253,7 @@ function saveClientForm(){
   const id=$('#f-id').value||uid();
   const existing=state.clients.find(c=>c.id===id);
   const _ended=$('#f-statusv').value==='ended';
+  if(_ended && !($('#f-end')?.value)){ toast('종료일을 입력하세요'); const fe=$('#f-end'); if(fe){ fe.scrollIntoView({block:'center'}); fe.focus(); } return; }
   const endBill=_ended?($('#f-endbillv')?.value||'full'):'';
   const endBillAmount=endBill==='partial'?parseWon($('#f-endamt')?.value||''):0;
   if(endBill==='partial' && !(endBillAmount>0)){ toast('해지한 달에 받을 금액을 입력하세요'); return; }
