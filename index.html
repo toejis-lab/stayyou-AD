@@ -726,8 +726,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.2.9';
+const APP_VERSION='3.3.0';
 const CHANGELOG=[
+  {v:'3.3.0', d:'2026-10-29', items:['월 광고비 0원 거래처(직영 펜션 등)는 청구 없음 — 미입금·미수금·입금 탭에서 제외, 거래처 목록에 「광고비 없음」 표시','계약 종료 때 「해지한 달 광고비」 선택 추가 — 전액 받음 / 안 받음 / 일부만 받음(공급가 입력, 부가세 자동 포함). 그 전 달 미수금은 그대로 유지']},
   {v:'3.2.9', d:'2026-10-16', items:['달력 칸을 초반 스타일로 변경 — 아주 연한 작업 색 바탕, 같은 계열 진한 글씨, 작업 이름만 굵게 (작업별 색은 유지)']},
   {v:'3.2.8', d:'2026-10-16', items:['달력 칸 글씨를 보통 굵기로 변경 (예약 앱 달력과 같은 굵기)']},
   {v:'3.2.7', d:'2026-10-16', items:["'새소식' 추가 (영상팀, 노랑, 목표 없이 올릴 때마다 기록) — 달력 순서는 숏폼 → 기타 → 새소식 → 클립 …"]},
@@ -934,6 +935,20 @@ function isActiveInMonth(c,m){
   if(c.status==='ended' && c.endDate){ if(m>mKey(c.endDate)) return false; }
   return true;
 }
+// [3.3.0] 그 달에 실제로 받을 공급가(부가세 별도)
+//  - 월 광고비 0원(직영 펜션 등) → 청구 없음
+//  - 해지한 달(종료일이 있는 달) → 해지 정산 방식: 전액(full) / 안 받음(none) / 일부(partial, 입력한 공급가)
+function supplyForMonth(c,m){
+  const fee=+c.monthlyFee||0;
+  if(fee<=0) return 0;
+  if(c.status==='ended' && c.endDate && m===mKey(c.endDate)){
+    if(c.endBill==='none') return 0;
+    if(c.endBill==='partial') return Math.max(0,+c.endBillAmount||0);
+  }
+  return fee;
+}
+function billForMonth(c,m){ return withVat(supplyForMonth(c,m)); }   // 부가세 포함
+function isBillable(c,m){ return isActiveInMonth(c,m) && supplyForMonth(c,m)>0; }
 function paidForClientMonth(clientId,m){
   return state.payments.filter(p=>p.clientId===clientId && p.targetMonth===m).reduce((a,p)=>a+(+p.amount||0),0);
 }
@@ -946,37 +961,39 @@ function dueMonths(c){
   return monthsBetween(start,end);
 }
 function statusOf(c,m){ // for a specific due month — 부가세 포함 기준
-  const fee=withVat(c.monthlyFee);       // 완납 기준 = 부가세 포함
-  const supply=+c.monthlyFee||0;         // 공급가
+  const fee=billForMonth(c,m);           // 완납 기준 = 부가세 포함
+  const supply=supplyForMonth(c,m);      // 공급가
   const paid=paidForClientMonth(c.id,m);
+  if(fee<=0) return {s:'청구없음',cls:'gray',paid,fee:0,supply:0};
   if(paid<=0) return {s:'미납',cls:'red',paid,fee,supply};
   if(paid<fee) return {s:'부분',cls:'amber',paid,fee,supply};
   return {s:'완납',cls:'green',paid,fee,supply};
 }
 function clientArrears(c){ // total unpaid up to now — 부가세 포함 기준
   let due=0,paid=0;
-  for(const m of dueMonths(c)){ due+=withVat(c.monthlyFee); paid+=paidForClientMonth(c.id,m); }
+  for(const m of dueMonths(c)){ due+=billForMonth(c,m); paid+=paidForClientMonth(c.id,m); }
   return Math.max(0, due-paid);
 }
 function monthTotals(m){
   const active=state.clients.filter(c=>isActiveInMonth(c,m));
-  const supply=active.reduce((a,c)=>a+(+c.monthlyFee||0),0);   // 공급가 합계
-  const vat=active.reduce((a,c)=>a+vatOf(c.monthlyFee),0);      // 부가세 합계
+  const supply=active.reduce((a,c)=>a+supplyForMonth(c,m),0);   // 공급가 합계
+  const vat=active.reduce((a,c)=>a+vatOf(supplyForMonth(c,m)),0);      // 부가세 합계
   const expected=supply+vat;                                   // 부가세 포함 총 청구액
   const paid=state.payments.filter(p=>p.targetMonth===m).reduce((a,p)=>a+(+p.amount||0),0);
   return {active,expected,supply,vat,paid,unpaid:Math.max(0,expected-paid)};
 }
-function remainingForMonth(c,m){ return Math.max(0, withVat(c.monthlyFee)-paidForClientMonth(c.id,m)); }
+function remainingForMonth(c,m){ return Math.max(0, billForMonth(c,m)-paidForClientMonth(c.id,m)); }
 // 계약월~현재까지 월별 정산 현황 (최신월 우선). 각 월의 분할 입금 내역 포함
 function clientMonthBoard(c){
-  const bill=withVat(c.monthlyFee);
   return dueMonths(c).slice().reverse().map(m=>{
+    const bill=billForMonth(c,m);
     const installments=state.payments.filter(p=>p.clientId===c.id && p.targetMonth===m)
       .sort((a,b)=>(a.payDate||'').localeCompare(b.payDate||'')||(a.createdAt||0)-(b.createdAt||0));
     const paid=installments.reduce((a,p)=>a+(+p.amount||0),0);
     const remain=Math.max(0,bill-paid);
     let cls='red',s='미납';
-    if(bill>0 && paid>=bill){cls='green';s='완납';}
+    if(bill<=0 && paid<=0){cls='gray';s='청구없음';}
+    else if(bill>0 && paid>=bill){cls='green';s='완납';}
     else if(paid>0){cls='amber';s='부분';}
     // 중복 의심: 같은 금액이 2건 이상 입력됨
     const _cnt={}; installments.forEach(p=>{const k=+p.amount||0; if(k>0)_cnt[k]=(_cnt[k]||0)+1;});
@@ -1118,15 +1135,15 @@ function settlementCheck(){
   const monthAhead = m>now;   // 보고 있는 정산 기준월이 실제 현재 달보다 미래
   const flagged=[];
   for(const c of state.clients){
-    if(!isActiveInMonth(c,m)) continue;
+    if(!isBillable(c,m)) continue;
     if(statusOf(c,m).s==='완납') continue;
-    const bill=withVat(c.monthlyFee);
+    const bill=billForMonth(c,m);
     const thisShort=Math.max(0, bill - paidForClientMonth(c.id,m));
     if(thisShort<=0) continue;
     const arr=clientArrears(c);
     // 이번 달 부족액이 '누적 미수'보다 크다 = 이미 낸 돈이 다른 달에 잡혀 있다는 신호
     if(arr < thisShort){
-      const over=dueMonths(c).map(mm=>({m:mm, excess:paidForClientMonth(c.id,mm)-bill}))
+      const over=dueMonths(c).map(mm=>({m:mm, excess:paidForClientMonth(c.id,mm)-billForMonth(c,mm)}))
         .filter(x=>x.excess>0).sort((a,b)=>b.excess-a.excess);
       const future=state.payments.filter(p=>p.clientId===c.id && p.targetMonth && p.targetMonth>now)
         .map(p=>({id:p.id, m:p.targetMonth, amt:+p.amount||0}));
@@ -1202,7 +1219,7 @@ function viewDashboard(){
   const rate=expected>0?Math.round(paid/expected*100):0;
 
   // unpaid clients this month
-  const unpaidList=active.map(c=>({c,...statusOf(c,m)})).filter(x=>x.s!=='완납')
+  const unpaidList=active.map(c=>({c,...statusOf(c,m)})).filter(x=>x.s!=='완납' && x.s!=='청구없음')
     .sort((a,b)=>(b.fee-b.paid)-(a.fee-a.paid));
   // recent payments
   const recent=[...state.payments].sort((a,b)=>(b.payDate||'').localeCompare(a.payDate||'')||(b.createdAt||0)-(a.createdAt||0)).slice(0,6);
@@ -1263,7 +1280,7 @@ function viewDashboard(){
 function viewPayments(){
   const m=state.month;
   if(state.clients.length===0) return emptyState();
-  const active=state.clients.filter(c=>isActiveInMonth(c,m));
+  const active=state.clients.filter(c=>isBillable(c,m));   // 청구 없는 달(광고비 0원·해지 달 안 받음)은 제외
   let list=active.map(c=>({c,...statusOf(c,m)}));
   if(state.payFilter==='unpaid') list=list.filter(x=>x.s!=='완납');
   else if(state.payFilter==='paid') list=list.filter(x=>x.s==='완납');
@@ -1328,14 +1345,15 @@ function viewClients(){
     ${list.map(c=>{
       const ar=clientArrears(c);
       const activeNow=isActiveInMonth(c,state.month);
-      const st=activeNow?statusOf(c,state.month):null;
+      const st=(activeNow && isBillable(c,state.month))?statusOf(c,state.month):null;
       const bill=billOf(c);
+      const noFee=!(+c.monthlyFee>0);
       return `<div class="row">
         <div class="rowtap" data-action="client" data-id="${c.id}">
           <div class="avatar" style="background:${colorFor(c.name)}">${initial(c.name)}</div>
           <div class="body">
             <div class="name">${esc(c.name)} ${c.status==='ended'?'<span class="badge gray" style="margin-left:2px">종료</span>':''}</div>
-            <div class="meta">월 청구 ${won(bill)}원 <span style="opacity:.8">(공급가 ${won(c.monthlyFee)})</span></div>
+            <div class="meta">${noFee?'<span class="badge gray">광고비 없음</span>':`월 청구 ${won(bill)}원 <span style="opacity:.8">(공급가 ${won(c.monthlyFee)})</span>`}</div>
             <div class="meta" style="margin-top:4px;white-space:normal;overflow:visible">${st?`${mShort(state.month)} <span class="badge ${st.cls}">${st.s}</span>`:''}${ar>0?` <span class="badge red">누적미수 ${won(ar)}</span>`:(st&&st.s==='완납'?'':'')}</div>
             <div class="meta adstart-line" style="margin-top:5px">📅 ${c.contractDate?adStartLabel(c.contractDate):'광고 시작일 미등록'}</div>
           </div>
@@ -1659,7 +1677,20 @@ function clientForm(c){
         <button data-seg="status" data-v="ended" class="${c.status==='ended'?'on':''}">종료</button>
       </div>
     </div>
-    <div class="field ${c.status==='ended'?'':'hidden'}" id="endWrap"><label>종료일</label><input id="f-end" type="date" value="${c.endDate||''}"></div>
+    <div class="field ${c.status==='ended'?'':'hidden'}" id="endWrap"><label>종료일</label><input id="f-end" type="date" value="${c.endDate||''}">
+      <label style="margin-top:14px">해지한 달 광고비 <span style="font-weight:500">(종료일이 있는 달)</span></label>
+      <div class="seg">
+        <button data-seg="endbill" data-v="full" class="${(c.endBill||'full')==='full'?'on':''}">전액 받음</button>
+        <button data-seg="endbill" data-v="none" class="${c.endBill==='none'?'on':''}">안 받음</button>
+        <button data-seg="endbill" data-v="partial" class="${c.endBill==='partial'?'on':''}">일부만 받음</button>
+      </div>
+      <div class="money ${c.endBill==='partial'?'':'hidden'}" id="endAmtWrap" style="margin-top:8px">
+        <input id="f-endamt" inputmode="numeric" value="${c.endBillAmount?won(c.endBillAmount):''}" placeholder="받을 금액 (공급가 · 부가세 별도)">
+        <div class="hint" id="endAmtPreview">${c.endBillAmount?`부가세 ${won(vatOf(c.endBillAmount))}원 · <b style="color:var(--primary)">청구액 ${won(withVat(c.endBillAmount))}원</b>`:'정산하기로 한 금액을 공급가로 입력하면 부가세가 더해집니다'}</div>
+      </div>
+      <div class="hint" style="margin-top:6px">그 전 달까지 밀린 미수금은 그대로 받을 돈으로 남습니다.</div>
+      <input type="hidden" id="f-endbillv" value="${c.endBill||'full'}">
+    </div>
     ${planEditor(isEdit?c:null)}
     <div class="field"><label>메모 <span style="font-weight:500">(선택)</span></label><textarea id="f-memo" placeholder="계약 조건, 특이사항 등">${esc(c.memo||'')}</textarea></div>
     <input type="hidden" id="f-id" value="${isEdit?c.id:''}">
@@ -1688,6 +1719,7 @@ function clientDetail(c){
       <div class="dl"><span class="k">월 광고비 (공급가)</span><span class="v num">${won(c.monthlyFee)}원</span></div>
       <div class="dl"><span class="k">부가세 (10%)</span><span class="v num">${won(vatOf(c.monthlyFee))}원</span></div>
       <div class="dl"><span class="k">월 청구액 (부가세 포함)</span><span class="v num" style="color:var(--primary)">${won(billOf(c))}원</span></div>
+      ${c.status==='ended'&&c.endDate&&(+c.monthlyFee>0)?`<div class="dl"><span class="k">해지한 달(${mLabel(mKey(c.endDate))}) 광고비</span><span class="v num">${c.endBill==='none'?'안 받음':c.endBill==='partial'?`일부 ${won(withVat(c.endBillAmount))}원 (부가세 포함)`:'전액'}</span></div>`:''}
       <div class="dl"><span class="k">청구 개월수</span><span class="v">${due.length}개월</span></div>
       <div class="dl"><span class="k">상태</span><span class="v">${c.status==='ended'?'계약 종료':'계약중'}</span></div>
       <div class="dl"><span class="k">월 작업 구성</span><span class="v" style="text-align:right;max-width:62%;${hasPlan(c.id)?'':'color:var(--muted)'}">${hasPlan(c.id)?esc(planSummary(c.id)):'미설정'}</span></div>
@@ -1723,7 +1755,9 @@ function clientDetail(c){
                 ${x.installments.length>1?`<div class="mb-note">${x.installments.length}회 분할</div>`:''}
               </div>
               <div class="mb-r">
-                ${x.s==='완납'
+                ${x.s==='청구없음'
+                  ? `<div class="mb-bill" style="color:var(--muted)">받을 금액 없음</div>`
+                  : x.s==='완납'
                   ? `<div class="mb-paid num">${won(x.paid)}원</div>`
                   : x.s==='부분'
                   ? `<div class="mb-paid num">${won(x.paid)} / ${won(x.bill)}</div><div class="mb-remain">잔액 ${won(x.remain)}원 입금 ›</div>`
@@ -1914,7 +1948,7 @@ function paymentForm(clientId, presetMonth){
     .map(x=>`<option value="${x.id}" ${x.id===clientId?'selected':''}>${esc(x.name)}</option>`).join('');
   const initId = clientId || (state.clients.find(x=>x.status!=='ended')||{}).id || '';
   const initC = state.clients.find(x=>x.id===initId);
-  const bill = initC?billOf(initC):0;
+  const bill = initC?billForMonth(initC,pm):0;
   const already = initC?paidForClientMonth(initC.id,pm):0;
   const remain = Math.max(0, bill-already);
   return `
@@ -1948,7 +1982,7 @@ function paymentForm(clientId, presetMonth){
 function updatePayHint(setAmount){
   const cid=$('#p-client')?.value, mm=$('#p-month')?.value;
   const c=state.clients.find(x=>x.id===cid); if(!c) return;
-  const bill=billOf(c), already=paidForClientMonth(c.id,mm), remain=Math.max(0,bill-already);
+  const bill=billForMonth(c,mm), already=paidForClientMonth(c.id,mm), remain=Math.max(0,bill-already);
   if(setAmount){ const a=$('#p-amount'); if(a) a.value=remain?won(remain):''; }
   const h=$('#payHint'); if(!h) return;
   const entered=parseWon($('#p-amount')?.value||'');
@@ -1998,9 +2032,13 @@ function toast(msg,ms){ const t=document.createElement('div'); t.className='toas
 
 // live formatting for inputs
 document.addEventListener('input',e=>{
-  if(e.target.matches('#f-fee,#p-amount')){
+  if(e.target.matches('#f-fee,#p-amount,#f-endamt')){
     const v=parseWon(e.target.value);
     e.target.value=v?won(v):'';
+    if(e.target.id==='f-endamt'){
+      const pv=$('#endAmtPreview');
+      if(pv) pv.innerHTML=v?`부가세 ${won(vatOf(v))}원 · <b style="color:var(--primary)">청구액 ${won(withVat(v))}원</b>`:'정산하기로 한 금액을 공급가로 입력하면 부가세가 더해집니다';
+    }
     if(e.target.id==='f-fee'){
       const pv=$('#feePreview');
       if(pv) pv.innerHTML=v?`부가세 ${won(vatOf(v))}원 · <b style="color:var(--primary)">월 청구액 ${won(withVat(v))}원</b> (완납 기준)`:'공급가를 입력하면 부가세 포함 청구액이 표시됩니다';
@@ -2030,6 +2068,7 @@ document.addEventListener('click',e=>{
     seg.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
     seg.classList.add('on');
     if(grp==='status'){ $('#f-statusv').value=seg.dataset.v; $('#endWrap').classList.toggle('hidden',seg.dataset.v!=='ended'); }
+    if(grp==='endbill'){ $('#f-endbillv').value=seg.dataset.v; $('#endAmtWrap').classList.toggle('hidden',seg.dataset.v!=='partial'); }
     if(grp==='method'){ $('#p-methodv').value=seg.dataset.v; }
     if(grp==='emethod'){ $('#pe-methodv').value=seg.dataset.v; }
     if(grp==='exvat'){ $('#ex-vatv').value=seg.dataset.v; const pv=$('#exFeePreview'); if(pv) pv.innerHTML=exFeeText(parseWon($('#ex-amount')?.value||''), seg.dataset.v); }
@@ -2040,7 +2079,7 @@ document.addEventListener('click',e=>{
   if(qa){
     const cid=$('#p-client')?.value, mm=$('#p-month')?.value;
     const c=state.clients.find(x=>x.id===cid);
-    if(c){ const remain=Math.max(0, billOf(c)-paidForClientMonth(c.id,mm));
+    if(c){ const remain=Math.max(0, billForMonth(c,mm)-paidForClientMonth(c.id,mm));
       const amt = qa.dataset.qamt==='half' ? Math.round(remain/2) : remain;
       const inp=$('#p-amount'); if(inp){ inp.value=amt?won(amt):''; updatePayHint(false); }
     }
@@ -2145,6 +2184,10 @@ function saveClientForm(){
   if(!name){ toast('상호명을 입력하세요'); return; }
   const id=$('#f-id').value||uid();
   const existing=state.clients.find(c=>c.id===id);
+  const _ended=$('#f-statusv').value==='ended';
+  const endBill=_ended?($('#f-endbillv')?.value||'full'):'';
+  const endBillAmount=endBill==='partial'?parseWon($('#f-endamt')?.value||''):0;
+  if(endBill==='partial' && !(endBillAmount>0)){ toast('해지한 달에 받을 금액을 입력하세요'); return; }
   const c={
     id, name,
     manager:$('#f-manager').value.trim(),
@@ -2153,6 +2196,7 @@ function saveClientForm(){
     monthlyFee:parseWon($('#f-fee').value),
     status:$('#f-statusv').value,
     endDate:$('#f-end')?.value||'',
+    endBill, endBillAmount,
     memo:$('#f-memo').value.trim(),
     createdAt:existing?.createdAt||Date.now()
   };
