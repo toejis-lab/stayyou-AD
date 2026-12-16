@@ -664,6 +664,42 @@ body.wide main{max-width:1180px}
 .lg-k .ktag{font-size:12.5px;padding:3px 8px;margin:0}
 .wl-i .ktag{font-size:12px}
 @media(min-width:900px){ .wc-e .ktag{font-size:11.5px} }
+
+/* v3.5.0 오늘 할 일 · 직원별 보기 */
+.td-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;margin-bottom:12px}
+.td-h{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.td-h b{font-size:16px} .td-h span{font-size:12.5px;color:var(--muted);font-weight:600}
+.td-h em{margin-left:auto;font-style:normal;font-size:12.5px;font-weight:700;color:var(--primary)}
+.td-add{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.td-add textarea{flex:1;min-width:0;padding:11px 12px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface-2);font:inherit;font-size:16px;line-height:1.4;color:var(--ink);resize:none}
+.td-add textarea:focus{outline:none;border-color:var(--primary)}
+.td-add button{flex:0 0 auto;padding:13px 18px;border-radius:11px;background:var(--primary);color:#fff;font-weight:700;font-size:14.5px}
+.td-row{display:flex;align-items:flex-start;gap:4px;border-top:1px solid var(--line)}
+.td-chk{flex:0 0 auto;width:44px;height:44px;display:grid;place-items:center;position:relative;color:#fff;font-weight:800;font-size:15px}
+.td-chk::before{content:'';position:absolute;width:24px;height:24px;border-radius:7px;border:2px solid var(--muted);z-index:0}
+.td-row.done .td-chk{z-index:0}
+.td-row.done .td-chk::before{background:var(--green);border-color:var(--green);z-index:-1}
+.td-txt{flex:1;min-width:0;text-align:left;padding:11px 4px;font-size:15px;line-height:1.45;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.td-row.done .td-txt{color:var(--muted);text-decoration:line-through;font-weight:500}
+.td-since{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--amber-bg);color:var(--amber);font-size:11.5px;font-weight:700}
+#td-edit{width:100%;padding:12px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface-2);font:inherit;font-size:16px;line-height:1.5;color:var(--ink);resize:vertical}
+.sb-pick{display:flex;gap:6px}
+.sb-pick input{flex:1;padding:10px 12px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface);font:inherit;font-size:14px;color:var(--ink)}
+.sb-pick button{padding:10px 14px;border-radius:11px;background:var(--primary-l);color:var(--primary);font-weight:700;font-size:13.5px;white-space:nowrap}
+.sb-warn{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 14px;font-size:13.5px;font-weight:600;line-height:1.55;margin-bottom:12px}
+.sb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;align-items:start}
+.sb-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px}
+.sb-h{display:flex;align-items:center;gap:9px;font-size:15.5px}
+.sb-h .avatar{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px}
+.sb-h span{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted)}
+.sb-none{font-size:13.5px;color:var(--muted);margin-top:10px}
+.sb-sec{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+.sb-t{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:3px}
+.sb-sec.ok .sb-t,.sb-sec.ok i{color:var(--green)} .sb-sec.left .sb-t,.sb-sec.left i{color:var(--amber)}
+.sb-i{display:flex;align-items:flex-start;gap:6px;width:100%;text-align:left;padding:5px 0;font-size:14px;line-height:1.45;color:var(--ink)}
+.sb-i i{font-style:normal;font-weight:800;flex:0 0 auto}
+.sb-i span{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.sb-i .ktag{flex:0 0 auto;font-size:12px;margin:0}
 </style>
 </head>
 <body>
@@ -716,7 +752,7 @@ body.wide main{max-width:1180px}
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, runTransaction, query, where }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword }
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword, setPersistence, browserSessionPersistence, browserLocalPersistence }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
 /* ============================================================
@@ -736,8 +772,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.4.0';
+const APP_VERSION='3.5.0';
 const CHANGELOG=[
+  {v:'3.5.0', d:'2026-12-16', items:['직원 화면에 「오늘 할 일」 추가 — 업체 작업이나 다른 일을 자유롭게 적고 끝나면 체크. 못 끝낸 일은 다음 날로 자동으로 넘어감 (적은 본인과 관리자만 볼 수 있음)','관리자 「작업」 탭에 「직원별 보기」 추가 — 날짜별로 직원마다 업체 작업·끝낸 일·남은 일을 한눈에 표시','관리자는 로그아웃하지 않고 창을 닫아도 자동으로 로그아웃 (직원은 로그인 유지)']},
   {v:'3.4.0', d:'2026-10-29', items:['「광고비 변경」 추가 — 거래처 수정에서 「○월분부터 새 금액」 입력. 그 전 달은 이전 금액, 그 달부터 새 금액으로 청구·미수·통계 계산. 거래처 상세에 변경 이력 표시','「이번 달 미입금」 창에 청구보다 더 들어온 거래처 이름·금액 표시']},
   {v:'3.3.1', d:'2026-10-29', items:['계약 「종료」로 저장할 때 종료일을 꼭 입력하도록 변경 (종료일이 없으면 매달 청구가 계속 쌓였음)','대시보드 「이번 달 미입금」·「누적 미수금」을 누르면 거래처별 세부 내용 표시 — 누르면 거래처 상세로 이동']},
   {v:'3.3.0', d:'2026-10-29', items:['월 광고비 0원 거래처(직영 펜션 등)는 청구 없음 — 미입금·미수금·입금 탭에서 제외, 거래처 목록에 「광고비 없음」 표시','계약 종료 때 「해지한 달 광고비」 선택 추가 — 전액 받음 / 안 받음 / 일부만 받음(공급가 입력, 부가세 자동 포함). 그 전 달 미수금은 그대로 유지']},
@@ -808,6 +845,9 @@ const ADMIN_ID='admin';
 const ADMIN_EMAIL=ADMIN_ID+'@'+ID_DOMAIN;
 const idToEmail=id=>{ id=String(id||'').trim().toLowerCase(); return id.includes('@')?id:`${id}@${ID_DOMAIN}`; };
 let fbApp=null, auth=null, secAuth=null;
+// [3.5.0] 관리자는 창을 닫으면 로그인이 풀리고, 직원은 로그인 유지
+const isAdminEmail=em=>String(em||'').toLowerCase()===ADMIN_EMAIL;
+const keepLoginFor=em=>setPersistence(auth, isAdminEmail(em)?browserSessionPersistence:browserLocalPersistence);
 
 /* ---------- Utilities ---------- */
 const $ = s => document.querySelector(s);
@@ -869,7 +909,8 @@ const state = {
   ready: false,
   plans: {}, users: [], logs: [], settings: {},
   plansLoaded: false,
-  role: null, me: null, workTeam: 'all', sumMode: 'month', weekStart: null
+  role: null, me: null, workTeam: 'all', sumMode: 'month', weekStart: null,
+  todos: [], todosErr: false, todoDraft: '', workView: 'cal', staffDate: null   // [3.5.0] 오늘 할 일·직원별 보기
 };
 let db=null;
 if(USE_FB){ fbApp=initializeApp(FIREBASE_CONFIG); db=getFirestore(fbApp); auth=getAuth(fbApp); }
@@ -895,19 +936,25 @@ const Store = {
         },err=>onListenError(err)));
       }
       listen(collection(db,'ad_logs'),snap=>{ state.logs=snap.docs.map(d=>{ const x={...d.data(),id:d.id}; const k=canonLogKey(x.key); return k!==x.key?{...x,key:k,rawKey:x.key}:x; }); },'logsLoaded');
+      // 할 일: 관리자는 전부, 직원은 자기 것만. 규칙이 아직 없어도 직원이 로그아웃되지 않게 오류를 따로 처리
+      unsubs.push(onSnapshot(role==='admin'?collection(db,'ad_todos'):query(collection(db,'ad_todos'),where('uid','==',state.me.uid)),
+        snap=>{ state.todos=snap.docs.map(d=>({...d.data(),id:d.id})); state.todosErr=false; onChange(); },
+        ()=>{ state.todosErr=true; render(); }));
       listen(collection(db,'ad_settings'),snap=>{ const d=snap.docs.find(x=>x.id==='main'); state.settings=d?d.data():{}; });
       listen(collection(db,'ad_taskplans'),snap=>{ const o={}; snap.docs.forEach(d=>{ o[d.id]={...d.data(),clientId:d.id}; }); state.plans=o; },'plansLoaded');
     } else {
       const raw = localStorage.getItem(LS_KEY);
-      if(raw){ try{ const o=JSON.parse(raw); state.clients=o.clients||[]; state.payments=o.payments||[]; state.extras=o.extras||[]; state.plans=o.plans||{}; state.logs=o.logs||[]; state.settings=o.settings||{}; }catch(e){} }
+      if(raw){ try{ const o=JSON.parse(raw); state.clients=o.clients||[]; state.payments=o.payments||[]; state.extras=o.extras||[]; state.plans=o.plans||{}; state.logs=o.logs||[]; state.todos=o.todos||[]; state.settings=o.settings||{}; }catch(e){} }
       state.plansLoaded=true; state.logsLoaded=true; state.clientsLoaded=true;
       onChange();
     }
   },
   stop(){ unsubs.splice(0).forEach(f=>{ try{f();}catch(e){} }); },
-  _save(){ if(!USE_FB) localStorage.setItem(LS_KEY, JSON.stringify({clients:state.clients,payments:state.payments,extras:state.extras,plans:state.plans,logs:state.logs,settings:state.settings})); },
+  _save(){ if(!USE_FB) localStorage.setItem(LS_KEY, JSON.stringify({clients:state.clients,payments:state.payments,extras:state.extras,plans:state.plans,logs:state.logs,todos:state.todos,settings:state.settings})); },
   async saveLog(l){ if(USE_FB) await setDoc(doc(db,'ad_logs',l.id),l); else this._save(); },
   async delLog(id){ if(USE_FB) await deleteDoc(doc(db,'ad_logs',id)); else this._save(); },
+  async saveTodo(x){ if(USE_FB) await setDoc(doc(db,'ad_todos',x.id),x); else this._save(); },
+  async delTodo(id){ if(USE_FB) await deleteDoc(doc(db,'ad_todos',id)); else this._save(); },
   async saveSettings(o){ if(USE_FB) await setDoc(doc(db,'ad_settings','main'),o); else this._save(); },
   async savePlan(p){
     if(USE_FB){ await setDoc(doc(db,'ad_taskplans',p.clientId), p); }
@@ -942,8 +989,9 @@ const Store = {
     state.clients=o.clients||[]; state.payments=o.payments||[]; state.extras=o.extras||[];
     if(o.plans){ state.plans={}; o.plans.forEach(p=>{ if(p&&p.clientId) state.plans[p.clientId]=p; }); }
     if(o.logs){ state.logs=o.logs.filter(l=>l&&l.id); }
+    if(o.todos){ state.todos=o.todos.filter(x=>x&&x.id); }
     if(o.settings){ state.settings=o.settings; }
-    if(USE_FB){ for(const c of state.clients) setDoc(doc(db,'ad_clients',c.id),c); for(const p of state.payments) setDoc(doc(db,'ad_payments',p.id),p); for(const e of state.extras) setDoc(doc(db,'ad_extras',e.id),e); if(o.plans) for(const p of o.plans) setDoc(doc(db,'ad_taskplans',p.clientId),p); if(o.logs) for(const l of o.logs) if(l&&l.id) setDoc(doc(db,'ad_logs',l.id),l); if(o.settings) setDoc(doc(db,'ad_settings','main'),o.settings); }
+    if(USE_FB){ for(const c of state.clients) setDoc(doc(db,'ad_clients',c.id),c); for(const p of state.payments) setDoc(doc(db,'ad_payments',p.id),p); for(const e of state.extras) setDoc(doc(db,'ad_extras',e.id),e); if(o.plans) for(const p of o.plans) setDoc(doc(db,'ad_taskplans',p.clientId),p); if(o.logs) for(const l of o.logs) if(l&&l.id) setDoc(doc(db,'ad_logs',l.id),l); if(o.todos) for(const x of state.todos) setDoc(doc(db,'ad_todos',x.id),x); if(o.settings) setDoc(doc(db,'ad_settings','main'),o.settings); }
     else { this._save(); render(); }
   }
 };
@@ -1093,6 +1141,7 @@ document.addEventListener('pointercancel',pointerRelease,true);
 function render(){
   if(!state.ready) return;
   if(pointerIsDown){ renderPending=true; return; }
+  if(document.activeElement && document.activeElement.id==='td-text'){ renderPending=true; return; }   // 할 일을 적는 중이면 다 적은 뒤에
   renderPending=false;
   const isStaff=state.role==='staff';
   document.body.classList.toggle('staff',isStaff);
@@ -2257,6 +2306,14 @@ document.addEventListener('click',e=>{
       document.activeElement&&document.activeElement.blur(); workUI.editId=null; updateLog(id,{date:nd,key:nk,clientId:nc,travel:VIDEO_KEYS.includes(nk)?tv:false}); } break;
     case 'wkdel': removeLog(id); break;
     case 'wkcell': openWorkModal({cell:{c:t.dataset.c,k:t.dataset.k}}); break;
+    case 'tdadd': addTodo(); break;
+    case 'tdtoggle': toggleTodo(id); break;
+    case 'tdedit': { const x=state.todos.find(v=>v.id===id); if(x) openModal(todoEditSheet(x)); } break;
+    case 'tdsave': saveTodoEdit(id); break;
+    case 'tddel': removeTodo(id); break;
+    case 'workview': state.workView=t.dataset.v; render(); break;
+    case 'sdmove': { const d=addDays(state.staffDate||todayISO(),+t.dataset.d); state.staffDate=d>=todayISO()?null:d; render(); } break;
+    case 'sdtoday': state.staffDate=null; render(); break;
     case 'wkteam': state.workTeam=t.dataset.v; render(); break;
     case 'summode': state.sumMode=t.dataset.v; render(); break;
     case 'wkprev': state.weekStart=addDays(state.weekStart||weekStartOf(todayISO()),-7); state.month=addDays(state.weekStart,3).slice(0,7); render(); break;
@@ -2423,7 +2480,7 @@ function undoBatchSettle(clientId){
 }
 
 function exportData(){
-  const data={clients:state.clients,payments:state.payments,extras:state.extras,plans:Object.values(state.plans),logs:state.logs,settings:state.settings,appVersion:APP_VERSION,exportedAt:new Date().toISOString()};
+  const data={clients:state.clients,payments:state.payments,extras:state.extras,plans:Object.values(state.plans),logs:state.logs,todos:state.todos,settings:state.settings,appVersion:APP_VERSION,exportedAt:new Date().toISOString()};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a'); a.href=url;
@@ -2713,11 +2770,13 @@ function cleanupSheet(changes,movedLogs){
 
 /* ---------- 작업 화면 (관리자 '작업' 탭 · 직원 첫 화면 공용) ---------- */
 function viewWorkBoard(){
+  if(state.role==='admin' && state.workView==='staff') return viewByStaff();
   const m=state.month, team=viewTeam(), isAdm=state.role==='admin';
   const sum=monthSummary(m,team);
   const pct=sum.need?Math.round(sum.got/sum.need*100):0;
   const noPlan=isAdm?state.clients.filter(c=>c.status!=='ended' && isActiveInMonth(c,m) && !hasPlan(c.id)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko')):[];
   return `<div class="view wk">
+    ${isAdm?workViewSeg():todoCardHtml()}
     <div class="wk-top">
       <div class="month-nav wk-mnav">
         <button data-action="mprev">‹</button>
@@ -2930,6 +2989,128 @@ function cellLogsHtml(cid,k){
   </div></div>`;
 }
 
+/* ---------- [3.5.0] 오늘 할 일 (직원) · 직원별 보기 (관리자) ----------
+   - ad_todos: {id, uid, name, team, date(적은 날), text, done, doneDate, doneAt, at}
+   - 못 끝낸 일은 날짜를 고치지 않고, 끝낼 때까지 매일 '남은 일'로 보임 */
+// 그날 기준 상태: 'done'(그날 끝냄) | 'open'(그날까지 남음) | null(그날과 관계없음)
+function todoOn(x,d){
+  if(x.done && x.doneDate===d) return 'done';
+  if(x.date<=d && (!x.done || x.doneDate>d)) return 'open';
+  return null;
+}
+const byOldest=(a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0);
+const todoSince=(x,d)=>x.date<d?`<small class="td-since">${mmdd(x.date)}부터</small>`:'';
+const fitTodoBox=el=>{ el.style.height='auto'; el.style.height=Math.min(160,el.scrollHeight+2)+'px'; };
+function todoCardHtml(){
+  const d=todayISO(), mine=state.todos.filter(x=>x.uid===state.me.uid);
+  const open=mine.filter(x=>todoOn(x,d)==='open').sort(byOldest);
+  const done=mine.filter(x=>todoOn(x,d)==='done').sort((a,b)=>(a.doneAt||0)-(b.doneAt||0));
+  const row=x=>`<div class="td-row ${x.done?'done':''}">
+      <button class="td-chk" data-action="tdtoggle" data-id="${x.id}" aria-label="${x.done?'다시 남은 일로':'끝냄으로 체크'}">${x.done?'✓':''}</button>
+      <button class="td-txt" data-action="tdedit" data-id="${x.id}">${esc(x.text)}${todoSince(x,d)}</button></div>`;
+  return `<div class="td-card">
+    <div class="td-h"><b>오늘 할 일</b><span>${dayTitle(d)}</span><em>남은 ${open.length} · 끝냄 ${done.length}</em></div>
+    ${state.todosErr?`<div class="lg-empty">할 일을 불러오지 못했습니다. 관리자에게 알려 주세요.</div>`:`
+    <div class="td-add"><textarea id="td-text" rows="1" maxlength="500" placeholder="오늘 할 일을 적으세요">${esc(state.todoDraft)}</textarea><button data-action="tdadd">추가</button></div>
+    ${open.map(row).join('')}${done.map(row).join('')}
+    ${open.length||done.length?'':`<div class="lg-empty">아직 적은 일이 없습니다</div>`}
+    <div class="wcal-hint" style="margin:10px 2px 0">끝나면 네모를 누르세요. 못 끝낸 일은 내일로 넘어갑니다. 나와 관리자만 볼 수 있어요.</div>`}
+  </div>`;
+}
+function todoEditSheet(x){
+  return `<div class="modal-hd"><h2>할 일 고치기</h2><button class="x" data-action="close">✕</button></div>
+  <div class="modal-body">
+    <div class="field"><label>할 일</label><textarea id="td-edit" rows="4" maxlength="500">${esc(x.text)}</textarea></div>
+    <div class="lg-meta">적은 날 ${dayTitle(x.date)}${x.done?` · 끝낸 때 ${fmtAt(x.doneAt)}`:''}</div>
+    <div class="btn-row">
+      <button class="btn btn-danger" data-action="tddel" data-id="${x.id}" style="flex:0 0 34%">삭제</button>
+      <button class="btn btn-primary" data-action="tdsave" data-id="${x.id}">저장</button>
+    </div>
+  </div>`;
+}
+async function putTodo(nx,msg){
+  const old=state.todos.find(x=>x.id===nx.id);
+  state.todos=old?state.todos.map(x=>x.id===nx.id?nx:x):[...state.todos,nx]; render();
+  try{ await Store.saveTodo(nx); if(msg) toast(msg); return true; }
+  catch(e){ state.todos=old?state.todos.map(x=>x.id===nx.id?old:x):state.todos.filter(x=>x.id!==nx.id); render(); toast('저장 실패: '+(e.code||e.message),3000); return false; }
+}
+async function addTodo(keepTyping){
+  const el=$('#td-text'), text=(el?el.value:state.todoDraft).trim();
+  if(!text){ toast('할 일을 적어 주세요'); el&&el.focus(); return; }
+  state.todoDraft=''; if(el){ el.value=''; el.blur(); }
+  const saving=putTodo({id:uid(),uid:state.me.uid,name:state.me.name||'',team:state.me.team||'',date:todayISO(),text,done:false,doneDate:'',doneAt:0,at:Date.now()});
+  if(keepTyping) $('#td-text')?.focus();   // Enter로 이어서 적기
+  if(!(await saving) && !state.todoDraft){ state.todoDraft=text; const b=$('#td-text'); if(b) b.value=text; }   // 저장 실패하면 적은 글을 돌려줌
+}
+function toggleTodo(id){
+  const x=state.todos.find(v=>v.id===id); if(!x) return;
+  putTodo(x.done?{...x,done:false,doneDate:'',doneAt:0}:{...x,done:true,doneDate:todayISO(),doneAt:Date.now()});
+}
+function saveTodoEdit(id){
+  const x=state.todos.find(v=>v.id===id), text=($('#td-edit')?.value||'').trim(); if(!x) return;
+  if(!text){ toast('할 일을 적어 주세요'); return; }
+  closeModal(); putTodo({...x,text},'수정했습니다');
+}
+async function removeTodo(id){
+  const x=state.todos.find(v=>v.id===id); if(!x || !confirm('이 할 일을 지울까요?')) return;
+  closeModal(); state.todos=state.todos.filter(v=>v.id!==id); render();
+  try{ await Store.delTodo(id); toast('지웠습니다'); }
+  catch(e){ state.todos=[...state.todos,x]; render(); toast('삭제 실패: '+(e.code||e.message),3000); }
+}
+function workViewSeg(){
+  return `<div class="teamseg" style="margin-bottom:12px">${[['cal','작업 달력'],['staff','직원별 보기']].map(([v,t])=>`<button data-action="workview" data-v="${v}" class="${state.workView===v?'on':''}">${t}</button>`).join('')}</div>`;
+}
+// 그날의 사람별 묶음. 새 아이디로 다시 만든 직원은 이름이 같으면 한 사람으로 묶음
+function staffGroups(d){
+  const gs=state.users.filter(u=>u.active!==false).map(u=>({uids:[u.uid],name:u.name||'',team:u.team||'',active:true,logs:[],open:[],done:[]}));
+  const find=(id,name,team)=>{
+    let g=gs.find(x=>x.uids.includes(id)); if(g) return g;
+    const u=state.users.find(x=>x.uid===id); const nm=(u&&u.name)||name||'이름 없음';
+    g=gs.find(x=>x.name===nm);
+    if(g) g.uids.push(id); else { g={uids:[id],name:nm,team:(u&&u.team)||team||'',active:false,logs:[],open:[],done:[]}; gs.push(g); }
+    return g;
+  };
+  state.logs.forEach(l=>{ if(l.date===d && !isHidden(l.key)) find(l.byUid,l.by,'').logs.push(l); });
+  state.todos.forEach(x=>{ const st=todoOn(x,d); if(st) find(x.uid,x.name,x.team)[st].push(x); });
+  gs.forEach(g=>{ g.logs.sort((a,b)=>keyRank(a.key)-keyRank(b.key)||logText(a).localeCompare(logText(b),'ko')); g.open.sort(byOldest); g.done.sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)); });
+  return gs.sort((a,b)=>(b.active-a.active)||a.team.localeCompare(b.team)*-1||a.name.localeCompare(b.name,'ko'));
+}
+function viewByStaff(){
+  const today=todayISO(), d=state.staffDate||today, team=viewTeam();
+  const gs=staffGroups(d).filter(g=>team==='all'||g.team===team);
+  const sec=(title,cls,items)=>items.length?`<div class="sb-sec ${cls}"><div class="sb-t">${title} <b>${items.length}</b></div>${items.join('')}</div>`:'';
+  return `<div class="view wk">
+    ${workViewSeg()}
+    <div class="wk-top">
+      <div class="month-nav wk-mnav">
+        <button data-action="sdmove" data-d="-1" aria-label="전날">‹</button>
+        <div class="mlabel">${dayTitle(d)}<small>${d===today?'오늘':'지난 기록'}</small></div>
+        <button data-action="sdmove" data-d="1" aria-label="다음 날" ${d===today?'disabled style="opacity:.25"':''}>›</button>
+      </div>
+      <div class="teamseg">${[['all','전체'],['video','영상팀'],['sales','영업팀']].map(([v,t])=>`<button data-action="wkteam" data-v="${v}" class="${team===v?'on':''}">${t}</button>`).join('')}</div>
+      <div class="sb-pick"><input type="date" id="sd-date" value="${d}" max="${today}" aria-label="날짜 고르기">${d===today?'':`<button data-action="sdtoday">오늘로</button>`}</div>
+    </div>
+    ${state.todosErr?`<div class="sb-warn">직원들의 「할 일」을 불러오지 못했습니다. Firebase 보안 규칙을 새 규칙으로 바꿔야 보입니다. 아래는 업체 작업 기록만 나온 것입니다.</div>`:''}
+    ${gs.length?`<div class="sb-grid">${gs.map(g=>{
+      const none=!g.logs.length&&!g.open.length&&!g.done.length;
+      return `<div class="sb-card ${none?'none':''}">
+        <div class="sb-h"><div class="avatar" style="background:${colorFor(g.name)}">${initial(g.name)}</div><b>${esc(g.name)}</b>${TEAMS[g.team]?`<span>${TEAMS[g.team]}</span>`:''}</div>
+        ${none?`<div class="sb-none">기록 없음</div>`:
+          sec('업체 작업','',g.logs.map(l=>`<button class="sb-i" data-action="wkedit" data-id="${l.id}">${kTag(l.key,keyShort(l.key))}<span>${esc(logText(l))}${tvMark(l)}</span></button>`))
+          +sec('끝낸 일','ok',g.done.map(x=>`<div class="sb-i"><i>✓</i><span>${esc(x.text)}${todoSince(x,d)}</span></div>`))
+          +sec('남은 일','left',g.open.map(x=>`<div class="sb-i"><i>☐</i><span>${esc(x.text)}${todoSince(x,d)}</span></div>`))}
+      </div>`; }).join('')}</div>`
+      :`<div class="lg-empty">보여 줄 직원이 없습니다</div>`}
+  </div>`;
+}
+// 적던 글을 마치면 미뤄 둔 화면 다시 그리기
+document.addEventListener('focusout',e=>{ if(e.target.id==='td-text') setTimeout(()=>{ if(renderPending && !pointerIsDown) render(); },0); });
+// 창을 밤새 켜 두었다가 다시 보면 '오늘'을 새 날짜로
+let shownDay=todayISO();
+const checkNewDay=()=>{ if(!document.hidden && shownDay!==todayISO()){ shownDay=todayISO(); render(); } };
+document.addEventListener('visibilitychange',checkNewDay);
+window.addEventListener('focus',checkNewDay);
+
 /* ---------- 추가 항목 (제5조 제3항: 추가 촬영 + 숏폼 4편 + 롱폼 1편, 1회성) ---------- */
 async function changeExtra(cid,delta){
   const p=state.plans[cid]; if(!p){ toast('먼저 월 작업 구성을 정해 주세요'); return; }
@@ -3138,13 +3319,16 @@ function toastAction(msg,label,fn,ms){
 /* ---------- 작업 화면 입력 ---------- */
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.id==='sd-date'){ const v=el.value; state.staffDate=(!v||v>=todayISO())?null:v; render(); return; }
   if(el.id==='tvChk'){ workUI.travel=el.checked; el.closest('.tv-check')?.classList.toggle('on',el.checked); el.blur(); }
   else if(el.id==='le-travel'){ el.closest('.tv-check')?.classList.toggle('on',el.checked); }
   else if(el.id==='le-key'){ $('#le-tvwrap')?.classList.toggle('hidden',!VIDEO_KEYS.includes(el.value)); }
   else if(el.classList.contains('tp-type')){ el.closest('.tp-row').dataset.t=el.value; }
 });
-document.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.id==='etc-text'){ e.preventDefault(); document.querySelector('[data-action=etcsave]')?.click(); } });
-document.addEventListener('input',e=>{ if(e.target.matches('[data-count]')) e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,5);
+document.addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.id==='td-text' && !e.shiftKey && !e.isComposing){ e.preventDefault(); addTodo(true); return; }
+  if(e.key==='Enter' && e.target.id==='etc-text'){ e.preventDefault(); document.querySelector('[data-action=etcsave]')?.click(); } });
+document.addEventListener('input',e=>{ if(e.target.id==='td-text'){ state.todoDraft=e.target.value; fitTodoBox(e.target); return; }
+  if(e.target.matches('[data-count]')) e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,5);
   if(e.target.matches('.tp-count')) e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,2); });
 
 /* ---------- 로그인 (관리자·직원별 계정) ---------- */
@@ -3193,7 +3377,7 @@ document.addEventListener('submit',async e=>{
     const id=$('#lg-id').value.trim(), pw=$('#lg-pw').value, msg=$('#lgMsg'), btn=e.target.querySelector('button');
     if(!id||!pw){ msg.textContent='아이디와 비밀번호를 입력하세요'; return; }
     btn.disabled=true; btn.textContent='로그인 중…'; msg.textContent='';
-    try{ await signInWithEmailAndPassword(auth, idToEmail(id), pw); }
+    try{ await keepLoginFor(idToEmail(id)); await signInWithEmailAndPassword(auth, idToEmail(id), pw); }
     catch(err){ msg.textContent=authErrMsg(err); btn.disabled=false; btn.textContent='로그인'; }
   }
   if(e.target.id==='setupForm'){
@@ -3202,7 +3386,7 @@ document.addEventListener('submit',async e=>{
     if(a.length<6){ msg.textContent='비밀번호는 6자 이상이어야 합니다'; return; }
     if(a!==b){ msg.textContent='두 비밀번호가 다릅니다'; return; }
     btn.disabled=true; btn.textContent='만드는 중…';
-    try{ await createUserWithEmailAndPassword(auth, ADMIN_EMAIL, a); }
+    try{ await keepLoginFor(ADMIN_EMAIL); await createUserWithEmailAndPassword(auth, ADMIN_EMAIL, a); }
     catch(err){
       msg.textContent = err.code==='auth/email-already-in-use' ? '이미 관리자 계정이 있습니다. 로그인 화면에서 아이디 admin으로 로그인하세요' : authErrMsg(err);
       btn.disabled=false; btn.textContent='관리자 계정 만들기';
@@ -3211,7 +3395,7 @@ document.addEventListener('submit',async e=>{
 });
 function resetSession(){
   Store.stop(); closeModal(); cleanupDone=false; state.logsLoaded=false; state.clientsLoaded=false;
-  Object.assign(state,{clients:[],payments:[],extras:[],plans:{},users:[],logs:[],settings:{},ready:false,plansLoaded:false,role:null,me:null,workTeam:'all',sumMode:'month',weekStart:null,month:nowMonth(),tab:'dashboard'});
+  Object.assign(state,{clients:[],payments:[],extras:[],plans:{},users:[],logs:[],settings:{},ready:false,plansLoaded:false,role:null,me:null,workTeam:'all',sumMode:'month',weekStart:null,todos:[],todosErr:false,todoDraft:'',workView:'cal',staffDate:null,month:nowMonth(),tab:'dashboard'});
   document.body.classList.remove('staff','wide');
   $('#app').innerHTML='';
 }
@@ -3243,7 +3427,8 @@ function boot(){
     if(!user){ curUid=null; resetSession(); showLogin(); return; }
     if(user.uid===curUid) return;
     curUid=user.uid;
-    if((user.email||'').toLowerCase()===ADMIN_EMAIL){ startSession('admin',{uid:user.uid,name:'관리자',loginId:ADMIN_ID}); return; }
+    if(isAdminEmail(user.email)){ keepLoginFor(user.email).catch(()=>{});   // 예전 방식으로 남아 있던 관리자 로그인도 창을 닫으면 풀리게 바꿈
+      startSession('admin',{uid:user.uid,name:'관리자',loginId:ADMIN_ID}); return; }
     let me=null;
     try{ const s=await getDoc(doc(db,'ad_users',user.uid)); if(s.exists() && s.data().active!==false) me={uid:user.uid,...s.data()}; }catch(e){}
     if(!me){ pendingLoginMsg='사용이 중지되었거나 등록되지 않은 계정입니다. 관리자에게 문의하세요'; await signOut(auth); return; }
