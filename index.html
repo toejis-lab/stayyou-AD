@@ -687,6 +687,12 @@ body.wide main{max-width:1180px}
 .sb-pick input{flex:1;padding:10px 12px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface);font:inherit;font-size:14px;color:var(--ink)}
 .sb-pick button{padding:10px 14px;border-radius:11px;background:var(--primary-l);color:var(--primary);font-weight:700;font-size:13.5px;white-space:nowrap}
 .sb-warn{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 14px;font-size:13.5px;font-weight:600;line-height:1.55;margin-bottom:12px}
+.sb-sum{margin-top:10px;font-size:13.5px;font-weight:600;line-height:1.6;color:var(--ink)}
+.sb-sum b{font-weight:800} .sb-sum .ok{color:var(--green)} .sb-sum .left{color:var(--amber)} .sb-sum span{white-space:nowrap}
+.sb-top{display:block;width:100%;padding:0;text-align:left;color:var(--ink)}
+.sb-cl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 0;font-size:14px;line-height:1.45}
+.sb-cl>span{font-weight:600;overflow-wrap:anywhere;margin-right:2px} .sb-cl .ktag{margin:0}
+.sb-more{margin-top:10px;font-size:13px;font-weight:700;color:var(--primary)}
 .sb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;align-items:start}
 .sb-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px}
 .sb-h{display:flex;align-items:center;gap:9px;font-size:15.5px}
@@ -772,8 +778,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.5.0';
+const APP_VERSION='3.5.1';
 const CHANGELOG=[
+  {v:'3.5.1', d:'2026-12-16', items:['「직원별 보기」에 일간·주간·월간 추가 — 주간은 직원마다 합계와 요일별로 한 일, 월간은 합계와 업체별 작업 건수를 표시 (직원 카드를 누르면 날짜별 내용)']},
   {v:'3.5.0', d:'2026-12-16', items:['직원 화면에 「오늘 할 일」 추가 — 업체 작업이나 다른 일을 자유롭게 적고 끝나면 체크. 못 끝낸 일은 다음 날로 자동으로 넘어감 (적은 본인과 관리자만 볼 수 있음)','관리자 「작업」 탭에 「직원별 보기」 추가 — 날짜별로 직원마다 업체 작업·끝낸 일·남은 일을 한눈에 표시','관리자는 로그아웃하지 않고 창을 닫아도 자동으로 로그아웃 (직원은 로그인 유지)']},
   {v:'3.4.0', d:'2026-10-29', items:['「광고비 변경」 추가 — 거래처 수정에서 「○월분부터 새 금액」 입력. 그 전 달은 이전 금액, 그 달부터 새 금액으로 청구·미수·통계 계산. 거래처 상세에 변경 이력 표시','「이번 달 미입금」 창에 청구보다 더 들어온 거래처 이름·금액 표시']},
   {v:'3.3.1', d:'2026-10-29', items:['계약 「종료」로 저장할 때 종료일을 꼭 입력하도록 변경 (종료일이 없으면 매달 청구가 계속 쌓였음)','대시보드 「이번 달 미입금」·「누적 미수금」을 누르면 거래처별 세부 내용 표시 — 누르면 거래처 상세로 이동']},
@@ -910,7 +917,7 @@ const state = {
   plans: {}, users: [], logs: [], settings: {},
   plansLoaded: false,
   role: null, me: null, workTeam: 'all', sumMode: 'month', weekStart: null,
-  todos: [], todosErr: false, todoDraft: '', workView: 'cal', staffDate: null   // [3.5.0] 오늘 할 일·직원별 보기
+  todos: [], todosErr: false, todoDraft: '', workView: 'cal', staffDate: null, staffMode: 'day', staffOpen: []   // [3.5.0] 오늘 할 일·직원별 보기
 };
 let db=null;
 if(USE_FB){ fbApp=initializeApp(FIREBASE_CONFIG); db=getFirestore(fbApp); auth=getAuth(fbApp); }
@@ -2312,7 +2319,9 @@ document.addEventListener('click',e=>{
     case 'tdsave': saveTodoEdit(id); break;
     case 'tddel': removeTodo(id); break;
     case 'workview': state.workView=t.dataset.v; render(); break;
-    case 'sdmove': { const d=addDays(state.staffDate||todayISO(),+t.dataset.d); state.staffDate=d>=todayISO()?null:d; render(); } break;
+    case 'sdmove': moveStaffDate(+t.dataset.d); render(); break;
+    case 'sdmode': state.staffMode=t.dataset.v; state.staffOpen=[]; render(); break;
+    case 'sdopen': state.staffOpen=state.staffOpen.includes(id)?state.staffOpen.filter(x=>x!==id):[...state.staffOpen,id]; render(); break;
     case 'sdtoday': state.staffDate=null; render(); break;
     case 'wkteam': state.workTeam=t.dataset.v; render(); break;
     case 'summode': state.sumMode=t.dataset.v; render(); break;
@@ -3060,8 +3069,22 @@ async function removeTodo(id){
 function workViewSeg(){
   return `<div class="teamseg" style="margin-bottom:12px">${[['cal','작업 달력'],['staff','직원별 보기']].map(([v,t])=>`<button data-action="workview" data-v="${v}" class="${state.workView===v?'on':''}">${t}</button>`).join('')}</div>`;
 }
-// 그날의 사람별 묶음. 새 아이디로 다시 만든 직원은 이름이 같으면 한 사람으로 묶음
-function staffGroups(d){
+// [3.5.1] 일간·주간·월간 기간. ref = 남은 일을 세는 기준일(지난 기간이면 그 기간 마지막 날, 지금 기간이면 오늘)
+function staffRange(mode,d){
+  const today=todayISO(); let s=d, e=d;
+  if(mode==='week'){ s=weekStartOf(d); e=addDays(s,6); }
+  else if(mode==='month'){ const [y,m]=d.split('-').map(Number); s=`${d.slice(0,7)}-01`; e=isoOf(new Date(y,m,0)); }
+  return {s,e,ref:e<today?e:today,now:s<=today && today<=e};
+}
+function moveStaffDate(n){
+  const mode=state.staffMode, cur=state.staffDate||todayISO();
+  let d;
+  if(mode==='month'){ const [y,m]=cur.split('-').map(Number); d=isoOf(new Date(y,m-1+n,1)); }
+  else d=addDays(cur,mode==='week'?7*n:n);
+  state.staffDate=(d>=todayISO() || staffRange(mode,d).now)?null:d;
+}
+// 기간의 사람별 묶음. 새 아이디로 다시 만든 직원은 이름이 같으면 한 사람으로 묶음
+function staffGroups({s,e,ref}){
   const gs=state.users.filter(u=>u.active!==false).map(u=>({uids:[u.uid],name:u.name||'',team:u.team||'',active:true,logs:[],open:[],done:[]}));
   const find=(id,name,team)=>{
     let g=gs.find(x=>x.uids.includes(id)); if(g) return g;
@@ -3070,36 +3093,63 @@ function staffGroups(d){
     if(g) g.uids.push(id); else { g={uids:[id],name:nm,team:(u&&u.team)||team||'',active:false,logs:[],open:[],done:[]}; gs.push(g); }
     return g;
   };
-  state.logs.forEach(l=>{ if(l.date===d && !isHidden(l.key)) find(l.byUid,l.by,'').logs.push(l); });
-  state.todos.forEach(x=>{ const st=todoOn(x,d); if(st) find(x.uid,x.name,x.team)[st].push(x); });
-  gs.forEach(g=>{ g.logs.sort((a,b)=>keyRank(a.key)-keyRank(b.key)||logText(a).localeCompare(logText(b),'ko')); g.open.sort(byOldest); g.done.sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)); });
+  state.logs.forEach(l=>{ if(l.date>=s && l.date<=e && !isHidden(l.key)) find(l.byUid,l.by,'').logs.push(l); });
+  state.todos.forEach(x=>{
+    if(x.done && x.doneDate>=s && x.doneDate<=e) find(x.uid,x.name,x.team).done.push(x);
+    else if(todoOn(x,ref)==='open') find(x.uid,x.name,x.team).open.push(x);   // 며칠 넘어가도 한 건
+  });
+  gs.forEach(g=>{ g.logs.sort((a,b)=>a.date.localeCompare(b.date)||keyRank(a.key)-keyRank(b.key)||logText(a).localeCompare(logText(b),'ko')); g.open.sort(byOldest); g.done.sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)); });
   return gs.sort((a,b)=>(b.active-a.active)||a.team.localeCompare(b.team)*-1||a.name.localeCompare(b.name,'ko'));
 }
+const sbSec=(title,cls,items)=>items.length?`<div class="sb-sec ${cls}"><div class="sb-t">${title} <b>${items.length}</b></div>${items.join('')}</div>`:'';
+const sbLog=l=>`<button class="sb-i" data-action="wkedit" data-id="${l.id}">${kTag(l.key,keyShort(l.key))}<span>${esc(logText(l))}${tvMark(l)}</span></button>`;
+const sbDone=x=>`<div class="sb-i"><i style="color:var(--green)">✓</i><span>${esc(x.text)}${todoSince(x,x.doneDate)}</span></div>`;
+const sbOpen=(x,d)=>`<div class="sb-i"><i>☐</i><span>${esc(x.text)}${todoSince(x,d)}${x.done?`<small class="td-since">${mmdd(x.doneDate)}에 끝냄</small>`:''}</span></div>`;
+const sbSum=g=>`<div class="sb-sum"><span>업체 작업 <b>${g.logs.length}</b>건</span> · <span class="ok">끝낸 일 <b>${g.done.length}</b>건</span> · <span class="left">못 끝낸 일 <b>${g.open.length}</b>건</span></div>`;
+// 날짜별로 한 일 + 못 끝낸 일
+function sbDays(g,ref){
+  const days=[...new Set([...g.logs.map(l=>l.date),...g.done.map(x=>x.doneDate)])].sort();
+  return days.map(d=>`<div class="sb-sec"><div class="sb-t">${dayTitle(d)}</div>${g.logs.filter(l=>l.date===d).map(sbLog).join('')}${g.done.filter(x=>x.doneDate===d).map(sbDone).join('')}</div>`).join('')
+    +sbSec('못 끝낸 일','left',g.open.map(x=>sbOpen(x,ref)));
+}
+// 업체별 작업 건수 (많은 업체부터, 기타는 맨 아래)
+function sbClients(g){
+  const by=new Map();
+  g.logs.forEach(l=>{ const k=l.key==='etc'?'':(l.clientId||l.clientName||'?'); if(!by.has(k)) by.set(k,[]); by.get(k).push(l); });
+  const name=(k,ls)=>k===''?'기타 작업':((state.plans[k]&&state.plans[k].name)||ls[ls.length-1].clientName||'이름 없음');
+  const rows=[...by.entries()].map(([k,ls])=>({k,ls,nm:name(k,ls)})).sort((a,b)=>(a.k==='')-(b.k==='')||b.ls.length-a.ls.length||a.nm.localeCompare(b.nm,'ko'));
+  return rows.length?`<div class="sb-sec"><div class="sb-t">업체별 작업</div>${rows.map(({ls,nm})=>`<div class="sb-cl"><span>${esc(nm)}</span>${sortKeys(ls.map(l=>l.key)).map(key=>kTag(key,`${keyShort(key)} ${ls.filter(l=>l.key===key).length}`)).join('')}</div>`).join('')}</div>`:'';
+}
 function viewByStaff(){
-  const today=todayISO(), d=state.staffDate||today, team=viewTeam();
-  const gs=staffGroups(d).filter(g=>team==='all'||g.team===team);
-  const sec=(title,cls,items)=>items.length?`<div class="sb-sec ${cls}"><div class="sb-t">${title} <b>${items.length}</b></div>${items.join('')}</div>`:'';
+  const today=todayISO(), mode=state.staffMode, d=state.staffDate||today, team=viewTeam();
+  const R=staffRange(mode,d), gs=staffGroups(R).filter(g=>team==='all'||g.team===team);
+  const label=mode==='week'?`${mmdd(R.s)} ~ ${mmdd(R.e)}`:mode==='month'?mLabel(d.slice(0,7)):dayTitle(d);
+  const [nowT,backT,prevT,nextT]={day:['오늘','오늘로','전날','다음 날'],week:['이번 주','이번 주로','지난주','다음 주'],month:['이번 달','이번 달로','지난달','다음 달']}[mode];
+  const card=g=>{
+    const none=!g.logs.length&&!g.open.length&&!g.done.length;
+    const head=`<div class="sb-h"><div class="avatar" style="background:${colorFor(g.name)}">${initial(g.name)}</div><b>${esc(g.name)}</b>${TEAMS[g.team]?`<span>${TEAMS[g.team]}</span>`:''}</div>`;
+    let body;
+    if(none) body=head+`<div class="sb-none">기록 없음</div>`;
+    else if(mode==='week') body=head+sbSum(g)+sbDays(g,R.ref);
+    else if(mode==='month'){ const on=state.staffOpen.includes(g.uids[0]);
+      body=`<button class="sb-top" data-action="sdopen" data-id="${esc(g.uids[0])}" aria-expanded="${on}">${head}${sbSum(g)}${sbClients(g)}<div class="sb-more">${on?'접기 ▴':'날짜별로 보기 ▾'}</div></button>${on?sbDays(g,R.ref):''}`; }
+    else body=head+sbSec('업체 작업','',g.logs.map(sbLog))+sbSec('끝낸 일','ok',g.done.map(sbDone))+sbSec('남은 일','left',g.open.map(x=>sbOpen(x,d)));
+    return `<div class="sb-card ${none?'none':''}">${body}</div>`;
+  };
   return `<div class="view wk">
     ${workViewSeg()}
     <div class="wk-top">
+      <div class="teamseg">${[['day','일간'],['week','주간'],['month','월간']].map(([v,t])=>`<button data-action="sdmode" data-v="${v}" class="${mode===v?'on':''}">${t}</button>`).join('')}</div>
       <div class="month-nav wk-mnav">
-        <button data-action="sdmove" data-d="-1" aria-label="전날">‹</button>
-        <div class="mlabel">${dayTitle(d)}<small>${d===today?'오늘':'지난 기록'}</small></div>
-        <button data-action="sdmove" data-d="1" aria-label="다음 날" ${d===today?'disabled style="opacity:.25"':''}>›</button>
+        <button data-action="sdmove" data-d="-1" aria-label="${prevT}">‹</button>
+        <div class="mlabel">${label}<small>${R.now?nowT:'지난 기록'}</small></div>
+        <button data-action="sdmove" data-d="1" aria-label="${nextT}" ${R.now?'disabled style="opacity:.25"':''}>›</button>
       </div>
       <div class="teamseg">${[['all','전체'],['video','영상팀'],['sales','영업팀']].map(([v,t])=>`<button data-action="wkteam" data-v="${v}" class="${team===v?'on':''}">${t}</button>`).join('')}</div>
-      <div class="sb-pick"><input type="date" id="sd-date" value="${d}" max="${today}" aria-label="날짜 고르기">${d===today?'':`<button data-action="sdtoday">오늘로</button>`}</div>
+      <div class="sb-pick"><input type="date" id="sd-date" value="${d}" max="${today}" aria-label="날짜 고르기">${R.now?'':`<button data-action="sdtoday">${backT}</button>`}</div>
     </div>
     ${state.todosErr?`<div class="sb-warn">직원들의 「할 일」을 불러오지 못했습니다. Firebase 보안 규칙을 새 규칙으로 바꿔야 보입니다. 아래는 업체 작업 기록만 나온 것입니다.</div>`:''}
-    ${gs.length?`<div class="sb-grid">${gs.map(g=>{
-      const none=!g.logs.length&&!g.open.length&&!g.done.length;
-      return `<div class="sb-card ${none?'none':''}">
-        <div class="sb-h"><div class="avatar" style="background:${colorFor(g.name)}">${initial(g.name)}</div><b>${esc(g.name)}</b>${TEAMS[g.team]?`<span>${TEAMS[g.team]}</span>`:''}</div>
-        ${none?`<div class="sb-none">기록 없음</div>`:
-          sec('업체 작업','',g.logs.map(l=>`<button class="sb-i" data-action="wkedit" data-id="${l.id}">${kTag(l.key,keyShort(l.key))}<span>${esc(logText(l))}${tvMark(l)}</span></button>`))
-          +sec('끝낸 일','ok',g.done.map(x=>`<div class="sb-i"><i>✓</i><span>${esc(x.text)}${todoSince(x,d)}</span></div>`))
-          +sec('남은 일','left',g.open.map(x=>`<div class="sb-i"><i>☐</i><span>${esc(x.text)}${todoSince(x,d)}</span></div>`))}
-      </div>`; }).join('')}</div>`
+    ${gs.length?`<div class="sb-grid">${gs.map(card).join('')}</div>`
       :`<div class="lg-empty">보여 줄 직원이 없습니다</div>`}
   </div>`;
 }
@@ -3395,7 +3445,7 @@ document.addEventListener('submit',async e=>{
 });
 function resetSession(){
   Store.stop(); closeModal(); cleanupDone=false; state.logsLoaded=false; state.clientsLoaded=false;
-  Object.assign(state,{clients:[],payments:[],extras:[],plans:{},users:[],logs:[],settings:{},ready:false,plansLoaded:false,role:null,me:null,workTeam:'all',sumMode:'month',weekStart:null,todos:[],todosErr:false,todoDraft:'',workView:'cal',staffDate:null,month:nowMonth(),tab:'dashboard'});
+  Object.assign(state,{clients:[],payments:[],extras:[],plans:{},users:[],logs:[],settings:{},ready:false,plansLoaded:false,role:null,me:null,workTeam:'all',sumMode:'month',weekStart:null,todos:[],todosErr:false,todoDraft:'',workView:'cal',staffDate:null,staffMode:'day',staffOpen:[],month:nowMonth(),tab:'dashboard'});
   document.body.classList.remove('staff','wide');
   $('#app').innerHTML='';
 }
