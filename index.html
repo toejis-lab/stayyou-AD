@@ -672,6 +672,7 @@ body.wide main{max-width:1180px}
 .td-h em{margin-left:auto;font-style:normal;font-size:12.5px;font-weight:700;color:var(--primary)}
 .td-add{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
 .td-add textarea{flex:1;min-width:0;padding:11px 12px;border-radius:11px;border:1.5px solid var(--line);background:var(--surface-2);font:inherit;font-size:16px;line-height:1.4;color:var(--ink);resize:none}
+.td-did{display:block;margin:0 0 8px auto;padding:9px 13px;border-radius:10px;background:var(--primary-l);color:var(--primary);font-weight:700;font-size:13.5px}
 .td-add textarea:focus{outline:none;border-color:var(--primary)}
 .td-add button{flex:0 0 auto;padding:13px 18px;border-radius:11px;background:var(--primary);color:#fff;font-weight:700;font-size:14.5px}
 .td-row{display:flex;align-items:flex-start;gap:4px;border-top:1px solid var(--line)}
@@ -778,8 +779,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.5.1';
+const APP_VERSION='3.5.2';
 const CHANGELOG=[
+  {v:'3.5.2', d:'2026-12-18', items:['「오늘 할 일」에 「이미 한 일로 적기」 추가 — 계획에 없던 일을 했을 때 적으면 바로 끝낸 일로 기록']},
   {v:'3.5.1', d:'2026-12-16', items:['「직원별 보기」에 일간·주간·월간 추가 — 주간은 직원마다 합계와 요일별로 한 일, 월간은 합계와 업체별 작업 건수를 표시 (직원 카드를 누르면 날짜별 내용)']},
   {v:'3.5.0', d:'2026-12-16', items:['직원 화면에 「오늘 할 일」 추가 — 업체 작업이나 다른 일을 자유롭게 적고 끝나면 체크. 못 끝낸 일은 다음 날로 자동으로 넘어감 (적은 본인과 관리자만 볼 수 있음)','관리자 「작업」 탭에 「직원별 보기」 추가 — 날짜별로 직원마다 업체 작업·끝낸 일·남은 일을 한눈에 표시','관리자는 로그아웃하지 않고 창을 닫아도 자동으로 로그아웃 (직원은 로그인 유지)']},
   {v:'3.4.0', d:'2026-10-29', items:['「광고비 변경」 추가 — 거래처 수정에서 「○월분부터 새 금액」 입력. 그 전 달은 이전 금액, 그 달부터 새 금액으로 청구·미수·통계 계산. 거래처 상세에 변경 이력 표시','「이번 달 미입금」 창에 청구보다 더 들어온 거래처 이름·금액 표시']},
@@ -2314,6 +2316,7 @@ document.addEventListener('click',e=>{
     case 'wkdel': removeLog(id); break;
     case 'wkcell': openWorkModal({cell:{c:t.dataset.c,k:t.dataset.k}}); break;
     case 'tdadd': addTodo(); break;
+    case 'tddid': addTodo(false,true); break;
     case 'tdtoggle': toggleTodo(id); break;
     case 'tdedit': { const x=state.todos.find(v=>v.id===id); if(x) openModal(todoEditSheet(x)); } break;
     case 'tdsave': saveTodoEdit(id); break;
@@ -3021,9 +3024,10 @@ function todoCardHtml(){
     <div class="td-h"><b>오늘 할 일</b><span>${dayTitle(d)}</span><em>남은 ${open.length} · 끝냄 ${done.length}</em></div>
     ${state.todosErr?`<div class="lg-empty">할 일을 불러오지 못했습니다. 관리자에게 알려 주세요.</div>`:`
     <div class="td-add"><textarea id="td-text" rows="1" maxlength="500" placeholder="오늘 할 일을 적으세요">${esc(state.todoDraft)}</textarea><button data-action="tdadd">추가</button></div>
+    <button class="td-did" data-action="tddid">✓ 이미 한 일로 적기</button>
     ${open.map(row).join('')}${done.map(row).join('')}
     ${open.length||done.length?'':`<div class="lg-empty">아직 적은 일이 없습니다</div>`}
-    <div class="wcal-hint" style="margin:10px 2px 0">끝나면 네모를 누르세요. 못 끝낸 일은 내일로 넘어갑니다. 나와 관리자만 볼 수 있어요.</div>`}
+    <div class="wcal-hint" style="margin:10px 2px 0">끝나면 네모를 누르세요. 못 끝낸 일은 내일로 넘어갑니다. 계획에 없던 일을 했으면 적고 「이미 한 일로 적기」를 누르세요. 나와 관리자만 볼 수 있어요.</div>`}
   </div>`;
 }
 function todoEditSheet(x){
@@ -3043,11 +3047,11 @@ async function putTodo(nx,msg){
   try{ await Store.saveTodo(nx); if(msg) toast(msg); return true; }
   catch(e){ state.todos=old?state.todos.map(x=>x.id===nx.id?old:x):state.todos.filter(x=>x.id!==nx.id); render(); toast('저장 실패: '+(e.code||e.message),3000); return false; }
 }
-async function addTodo(keepTyping){
+async function addTodo(keepTyping,did){   // did: 이미 한 일 — 처음부터 끝낸 일로 기록
   const el=$('#td-text'), text=(el?el.value:state.todoDraft).trim();
-  if(!text){ toast('할 일을 적어 주세요'); el&&el.focus(); return; }
+  if(!text){ toast(did?'한 일을 위 칸에 적어 주세요':'할 일을 적어 주세요'); el&&el.focus(); return; }
   state.todoDraft=''; if(el){ el.value=''; el.blur(); }
-  const saving=putTodo({id:uid(),uid:state.me.uid,name:state.me.name||'',team:state.me.team||'',date:todayISO(),text,done:false,doneDate:'',doneAt:0,at:Date.now()});
+  const saving=putTodo({id:uid(),uid:state.me.uid,name:state.me.name||'',team:state.me.team||'',date:todayISO(),text,done:!!did,doneDate:did?todayISO():'',doneAt:did?Date.now():0,at:Date.now()},did?'끝낸 일로 적었습니다':'');
   if(keepTyping) $('#td-text')?.focus();   // Enter로 이어서 적기
   if(!(await saving) && !state.todoDraft){ state.todoDraft=text; const b=$('#td-text'); if(b) b.value=text; }   // 저장 실패하면 적은 글을 돌려줌
 }
