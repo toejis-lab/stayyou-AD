@@ -619,6 +619,9 @@ body.wide main{max-width:1180px}
 .cl-row.full{opacity:.7} .cl-row.full .cl-add{background:var(--green-bg);color:var(--green)}
 .st-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:13px;background:var(--surface-2);margin-bottom:8px}
 .st-row.off{opacity:.65}
+.st-ord{display:flex;gap:4px}
+.st-ord button{width:36px;height:36px;border-radius:10px;background:var(--surface);color:var(--primary);font-size:13px;font-weight:800;box-shadow:var(--shadow)}
+.st-ord button:disabled{opacity:.3}
 .st-row .avatar{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:800;flex-shrink:0}
 .st-row .body{flex:1;min-width:120px}
 .st-row .name{font-weight:700}
@@ -784,8 +787,9 @@ const USE_FB = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOU
 const LS_KEY = 'stayu_ad_billing_v1';
 
 /* ---------- 앱 버전 ---------- */
-const APP_VERSION='3.5.3';
+const APP_VERSION='3.5.4';
 const CHANGELOG=[
+  {v:'3.5.4', d:'2026-12-23', items:['「직원·팀 관리」에서 ▲▼로 직원 순서를 정할 수 있음 — 「직원별 보기」에 그 순서대로 표시 (정하지 않으면 팀별로 팀장이 맨 앞)','「직원별 보기」 카드에 「팀장」 표시']},
   {v:'3.5.3', d:'2026-12-22', items:['「할 일」에 날짜 고르기 추가 — 지난 날에 한 일이나 앞으로 할 일도 적을 수 있음. 할 일을 눌러 날짜를 옮길 수도 있음','「팀장」 권한 추가 — 관리자가 「직원·팀 관리」에서 팀장으로 지정한 직원은 「직원별 보기」로 다른 직원의 업무를 볼 수 있음 (광고비 등 금액은 보이지 않음)','「직원별 보기」에 앞으로 하기로 적어 둔 「예정된 일」 표시']},
   {v:'3.5.2', d:'2026-12-18', items:['「오늘 할 일」에 「이미 한 일로 적기」 추가 — 계획에 없던 일을 했을 때 적으면 바로 끝낸 일로 기록']},
   {v:'3.5.1', d:'2026-12-16', items:['「직원별 보기」에 일간·주간·월간 추가 — 주간은 직원마다 합계와 요일별로 한 일, 월간은 합계와 업체별 작업 건수를 표시 (직원 카드를 누르면 날짜별 내용)']},
@@ -2337,6 +2341,7 @@ document.addEventListener('click',e=>{
     case 'tdmove': { const d=addDays(state.todoDate||todayISO(),+t.dataset.d); state.todoDate=d===todayISO()?null:d; render(); } break;
     case 'tdtoday': state.todoDate=null; render(); break;
     case 'stafflead': setStaffLead(id); break;
+    case 'staffmove': moveStaff(id,+t.dataset.d); break;
     case 'tdtoggle': toggleTodo(id); break;
     case 'tdedit': { const x=state.todos.find(v=>v.id===id); if(x) openModal(todoEditSheet(x)); } break;
     case 'tdsave': saveTodoEdit(id); break;
@@ -3122,9 +3127,12 @@ function moveStaffDate(n){
   else d=addDays(cur,mode==='week'?7*n:n);
   state.staffDate=(d>=todayISO() || staffRange(mode,d).now)?null:d;
 }
+// [3.5.4] 직원 순서: 사용 중인 사람 먼저 → 관리자가 정한 순서 → 정하지 않았으면 팀(영상→영업)·팀장·이름
+const ordOf=x=>typeof x.order==='number'?x.order:1e9;
+const staffOrder=(a,b)=>((a.active===false)-(b.active===false))||ordOf(a)-ordOf(b)||(a.team||'').localeCompare(b.team||'')*-1||(!!b.lead-!!a.lead)||(a.name||'').localeCompare(b.name||'','ko');
 // 기간의 사람별 묶음. 새 아이디로 다시 만든 직원은 이름이 같으면 한 사람으로 묶음
 function staffGroups({s,e,ref,now}){
-  const gs=state.users.filter(u=>u.active!==false).map(u=>({uids:[u.uid],name:u.name||'',team:u.team||'',active:true,logs:[],open:[],done:[],plan:[]}));
+  const gs=state.users.filter(u=>u.active!==false).map(u=>({uids:[u.uid],name:u.name||'',team:u.team||'',lead:!!u.lead,order:u.order,active:true,logs:[],open:[],done:[],plan:[]}));
   const find=(id,name,team)=>{
     let g=gs.find(x=>x.uids.includes(id)); if(g) return g;
     const u=state.users.find(x=>x.uid===id); const nm=(u&&u.name)||name||'이름 없음';
@@ -3139,7 +3147,7 @@ function staffGroups({s,e,ref,now}){
     else if(now && !x.done && x.date>ref) find(x.uid,x.name,x.team).plan.push(x);   // 앞으로 하기로 적어 둔 일
   });
   gs.forEach(g=>{ g.logs.sort((a,b)=>a.date.localeCompare(b.date)||keyRank(a.key)-keyRank(b.key)||logText(a).localeCompare(logText(b),'ko')); g.open.sort(byOldest); g.plan.sort(byOldest); g.done.sort((a,b)=>(a.doneAt||0)-(b.doneAt||0)); });
-  return gs.sort((a,b)=>(b.active-a.active)||a.team.localeCompare(b.team)*-1||a.name.localeCompare(b.name,'ko'));
+  return gs.sort(staffOrder);
 }
 const sbSec=(title,cls,items)=>items.length?`<div class="sb-sec ${cls}"><div class="sb-t">${title} <b>${items.length}</b></div>${items.join('')}</div>`:'';
 const sbLog=l=>`<button class="sb-i" data-action="wkedit" data-id="${l.id}">${kTag(l.key,keyShort(l.key))}<span>${esc(logText(l))}${tvMark(l)}</span></button>`;
@@ -3168,7 +3176,7 @@ function viewByStaff(){
   const [nowT,backT,prevT,nextT]={day:['오늘','오늘로','전날','다음 날'],week:['이번 주','이번 주로','지난주','다음 주'],month:['이번 달','이번 달로','지난달','다음 달']}[mode];
   const card=g=>{
     const none=!g.logs.length&&!g.open.length&&!g.done.length&&!g.plan.length;
-    const head=`<div class="sb-h"><div class="avatar" style="background:${colorFor(g.name)}">${initial(g.name)}</div><b>${esc(g.name)}</b>${TEAMS[g.team]?`<span>${TEAMS[g.team]}</span>`:''}</div>`;
+    const head=`<div class="sb-h"><div class="avatar" style="background:${colorFor(g.name)}">${initial(g.name)}</div><b>${esc(g.name)}</b>${TEAMS[g.team]||g.lead?`<span>${[TEAMS[g.team],g.lead?'팀장':''].filter(Boolean).join(' · ')}</span>`:''}</div>`;
     let body;
     if(none) body=head+`<div class="sb-none">기록 없음</div>`;
     else if(mode==='week') body=head+sbSum(g)+sbDays(g,R.ref);
@@ -3300,14 +3308,15 @@ function collectPlanItems(){
 
 /* ---------- 계정 (관리자: 직원·팀 관리) ---------- */
 function staffSheet(){
-  const list=[...state.users].sort((a,b)=>((a.active===false)-(b.active===false))||(a.name||'').localeCompare(b.name||'','ko'));
+  const list=[...state.users].sort(staffOrder), nAct=list.filter(u=>u.active!==false).length;
   const allKeys=sortKeys([...Object.keys(DEFAULT_TEAM).filter(k=>k!=='travel'&&k!=='tv'), ...Object.values(state.plans).flatMap(p=>(p.items||[]).map(taskKeyOf)).filter(k=>k!=='travel')]).filter(k=>!isHidden(k));
   return `<div class="modal-hd"><h2>직원·팀 관리</h2><button class="x" data-action="close">✕</button></div>
   <div class="modal-body">
-    ${list.length?list.map(u=>`<div class="st-row ${u.active===false?'off':''}">
+    ${list.length?list.map((u,i)=>`<div class="st-row ${u.active===false?'off':''}">
       <div class="avatar" style="background:${u.active===false?'#94a3a1':colorFor(u.name)}">${initial(u.name)}</div>
       <div class="body"><div class="name">${esc(u.name)} ${u.active===false?'<span class="badge gray">사용 중지</span>':''}${u.lead?' <span class="badge" style="background:var(--primary-l);color:var(--primary)">팀장</span>':''}</div><div class="meta">아이디 ${esc(u.loginId)}${TEAMS[u.team]?'':' · <b style="color:var(--red)">팀 미지정</b>'}</div></div>
       <div class="teamseg sm">${Object.entries(TEAMS).map(([v,t])=>`<button data-action="staffteam" data-id="${u.uid}" data-v="${v}" class="${u.team===v?'on':''}">${t}</button>`).join('')}</div>
+      ${u.active===false?'':`<div class="st-ord"><button data-action="staffmove" data-id="${u.uid}" data-d="-1" aria-label="위로" ${i===0?'disabled':''}>▲</button><button data-action="staffmove" data-id="${u.uid}" data-d="1" aria-label="아래로" ${i===nAct-1?'disabled':''}>▼</button></div>`}
       ${u.active===false?'':`<button class="qbtn" data-action="stafflead" data-id="${u.uid}">${u.lead?'팀장 해제':'팀장 지정'}</button>`}
       <button class="qbtn ${u.active===false?'':'cancel'}" data-action="staffactive" data-id="${u.uid}">${u.active===false?'다시 사용':'사용 중지'}</button>
     </div>`).join(''):`<div class="card" style="padding:18px;text-align:center;color:var(--muted);font-size:13.5px">아직 등록된 직원이 없습니다</div>`}
@@ -3319,7 +3328,7 @@ function staffSheet(){
     </div>
     <div class="field"><label>팀</label><input type="hidden" id="st-team" value="video"><div class="teamseg">${Object.entries(TEAMS).map(([v,t])=>`<button data-action="newteam" data-v="${v}" class="${v==='video'?'on':''}">${t}</button>`).join('')}</div></div>
     <button class="btn btn-primary" data-action="addstaff" id="addStaffBtn">직원 계정 만들기</button>
-    <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">직원은 자기 팀 작업만 보고 기록합니다. 팀을 바꾸면 바로 반영돼요.<br><b>팀장</b>으로 지정한 직원은 「직원별 보기」로 다른 직원의 업무(업체 작업·할 일)를 볼 수 있습니다. 광고비 같은 금액은 보이지 않고, 다른 직원의 할 일을 고치거나 지울 수는 없어요.<br>비밀번호를 잊어버리면 그 계정은 사용 중지하고 새 아이디로 다시 만들어 주세요.</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">직원은 자기 팀 작업만 보고 기록합니다. 팀을 바꾸면 바로 반영돼요.<br><b>▲▼</b>로 정한 순서대로 「직원별 보기」에 나옵니다.<br><b>팀장</b>으로 지정한 직원은 「직원별 보기」로 다른 직원의 업무(업체 작업·할 일)를 볼 수 있습니다. 광고비 같은 금액은 보이지 않고, 다른 직원의 할 일을 고치거나 지울 수는 없어요.<br>비밀번호를 잊어버리면 그 계정은 사용 중지하고 새 아이디로 다시 만들어 주세요.</div>
     <div class="section-label">작업별 담당 팀</div>
     ${allKeys.map(k=>`<div class="kt-row"><span style="color:${keyColor(k)}">${esc(keyLabel(k))}</span><div class="teamseg sm">${Object.entries(TEAMS).map(([v,t])=>`<button data-action="keyteam" data-k="${esc(k)}" data-v="${v}" class="${teamOfKey(k)===v?'on':''}">${t}</button>`).join('')}</div></div>`).join('')}
   </div>`;
@@ -3329,6 +3338,17 @@ async function setStaffTeam(id,team){
   const upd={...u, team}; state.users=state.users.map(x=>x.uid===id?upd:x);
   openModal(staffSheet());
   try{ await setDoc(doc(db,'ad_users',id),upd); toast(`${u.name}님을 ${TEAMS[team]}으로 지정했습니다`); }catch(e){ toast('저장 실패: '+(e.code||e.message),3000); }
+}
+async function moveStaff(id,dir){
+  const act=state.users.filter(u=>u.active!==false).sort(staffOrder);
+  const i=act.findIndex(u=>u.uid===id), j=i+dir; if(i<0 || j<0 || j>=act.length) return;
+  [act[i],act[j]]=[act[j],act[i]];
+  const before=state.users, changed=[];
+  const next=new Map(act.map((u,n)=>{ const nu=u.order===n?u:{...u,order:n}; if(nu!==u) changed.push(nu); return [u.uid,nu]; }));   // 처음 누르면 모두에게 순서 번호를 매김
+  state.users=state.users.map(u=>next.get(u.uid)||u);
+  openModal(staffSheet()); render();
+  try{ if(USE_FB) await Promise.all(changed.map(u=>setDoc(doc(db,'ad_users',u.uid),u))); }
+  catch(e){ state.users=before; openModal(staffSheet()); render(); toast('순서 저장 실패: '+(e.code||e.message),3000); }
 }
 async function setStaffLead(id){
   const u=state.users.find(x=>x.uid===id); if(!u) return;
